@@ -57,9 +57,29 @@ jobs:
       - name: Publish prerelease to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
-        run: npm publish --access public --provenance --tag alpha
+        run: |
+          PACKAGE="@redkern/node-red-flow-atlas"
+          VERSION="${GITHUB_REF_NAME#v}"
+          if npm view "$PACKAGE@$VERSION" version --json >/dev/null 2>&1; then
+            echo "$PACKAGE@$VERSION is already published; skipping duplicate publish"
+          else
+            npm publish --access public --provenance --tag alpha
+          fi
       - name: Verify npm publication
-        run: npm view "@redkern/node-red-flow-atlas@${GITHUB_REF_NAME#v}" version
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+        run: |
+          PACKAGE="@redkern/node-red-flow-atlas"
+          VERSION="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 36); do
+            if npm view "$PACKAGE@$VERSION" version --json 2>/dev/null; then
+              npm dist-tag add "$PACKAGE@$VERSION" alpha
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "npm registry did not expose $PACKAGE@$VERSION within six minutes" >&2
+          exit 1
       - name: Create GitHub prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,5 +87,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           awk -v heading="## $VERSION - " 'index($0, heading) == 1 { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           test -s "$RUNNER_TEMP/release-notes.md"
-          gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-atlas-*.tgz \
-            --prerelease --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" redkern-node-red-flow-atlas-*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-atlas-*.tgz \
+              --prerelease --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
