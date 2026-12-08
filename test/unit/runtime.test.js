@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const { spawnSync } = require('node:child_process');
 const { start } = require('../../lib/runtime.js');
 
 function withEnv(values, callback) {
@@ -135,3 +136,97 @@ test('ATL-CFG-1: malformed enabled setting is reported using kit validation', as
     await fs.rm(userDir, { recursive: true, force: true });
   }
 }));
+
+test('ATL-CLI-1, ATL-RK-2: runtime and CLI use the same palette and project descriptions', async (t) => withEnv({
+  REDKERN_ATLAS_ENABLED: 'true', REDKERN_ATLAS_ROLE: 'master',
+  REDKERN_ATLAS_INSTANCE: 'parity', REDKERN_ATLAS_DIR: 'atlas',
+  REDKERN_ATLAS_INFER: 'true', REDKERN_ATLAS_PROJECT_JS: 'true'
+}, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-parity-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const packageDir = path.join(dir, 'node_modules', 'fake-palette');
+  await fs.mkdir(packageDir, { recursive: true });
+  await fs.writeFile(path.join(packageDir, 'package.json'), JSON.stringify({ redkern: { atlas: 'atlas.js' } }));
+  await fs.writeFile(path.join(packageDir, 'atlas.js'), "module.exports = { version: 1, types: ['custom'], describe: n => [{kind:'kafka-topic', name:n.topic, edge:'writes'}] };\n");
+  const flows = [{ id: 'tab', type: 'tab', label: 'API' }, { id: 'n', type: 'custom', z: 'tab', topic: 'orders' },
+    { id: 'p', type: 'project-type', z: 'tab', collection: 'records' }];
+  await fs.writeFile(path.join(dir, 'flows.json'), JSON.stringify(flows));
+  await fs.writeFile(path.join(dir, '.config.redkern-atlas.json'), JSON.stringify({ describers: {
+    'project-type': { resources: [{ kind: 'mongo-collection', nameFrom: 'collection', edge: 'reads' }] }
+  } }));
+  const RED = makeRed(dir);
+  start(RED);
+  RED.events.emit('flows:started', { flows });
+  const file = path.join(dir, 'atlas', 'atlas.json');
+  const runtimeOutput = await waitFor(file);
+  const result = spawnSync(process.execPath, [path.resolve(__dirname, '../../bin/redkern-atlas.js'), 'check', dir], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await fs.readFile(file, 'utf8'), runtimeOutput);
+  const atlas = JSON.parse(runtimeOutput);
+  assert.equal(atlas.edges.find((item) => item.node === 'n').source, 'palette');
+  assert.equal(atlas.edges.find((item) => item.node === 'p').source, 'project');
+}));
+
+test('ATL-UI-3: admin status requires the kit permission, reports worker and last completed result', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-admin-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  async function create(role, adminAuth = true) {
+    const RED = makeRed(dir, { ...(adminAuth ? { adminAuth: { type: 'credentials' } } : {}) });
+    const routes = [];
+    RED.httpAdmin = { get(path, permission, handler) { routes.push({ path, permission, handler }); } };
+    RED.auth = { needsPermission(permission) {
+      return (request, _response, next) => { request.permission = permission; next(); };
+    } };
+    await withEnv({ REDKERN_ATLAS_ENABLED: 'true', REDKERN_ATLAS_ROLE: role,
+      REDKERN_ATLAS_INSTANCE: 'api', REDKERN_ATLAS_DIR: 'atlas' }, () => start(RED));
+    assert.equal(routes[0].path, '/redkern/atlas/status');
+    return { RED, route: routes[0] };
+  }
+  async function request(route) {
+    const req = { method: 'GET', path: route.path, query: {}, headers: {} };
+    const res = new EventEmitter();
+    Object.assign(res, {
+      statusCode: 200, headersSent: false, writableEnded: false,
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; this.headersSent = true; this.writableEnded = true; }
+    });
+    route.permission(req, res, () => route.handler(req, res));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(req.permission, 'redkern.atlas.read');
+    return res;
+  }
+  const worker = await create('worker');
+  const workerResponse = await request(worker.route);
+  assert.equal(workerResponse.statusCode, 409);
+  assert.equal(workerResponse.body.code, 'ATLAS_NOT_MASTER');
+  const master = await create('master');
+  assert.equal((await request(master.route)).body.state, 'idle');
+  master.RED.events.emit('flows:started', { flows: [{ id: 'tab', type: 'tab' },
+    { id: 'n', type: 'http in', z: 'tab', url: '/health', method: 'get' }] });
+  assert.equal((await request(master.route)).body.state, 'analyzing');
+  await waitFor(path.join(dir, 'atlas', 'atlas.json'));
+  let response;
+  for (let i = 0; i < 100; i += 1) {
+    response = await request(master.route);
+    if (response.body.state === 'complete') break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(response.body.state, 'complete');
+  assert.ok(response.body.atlas.resources.some((item) => item.name === 'get /health'));
+  const saved = await fs.readFile(path.join(dir, 'atlas', 'atlas.json'), 'utf8');
+  await fs.writeFile(path.join(dir, '.config.redkern-splitter.json'), JSON.stringify({ destinationFolder: 'atlas' }));
+  master.RED.events.emit('flows:started', { flows: [{ id: 'tab', type: 'tab' }] });
+  for (let i = 0; i < 100; i += 1) {
+    response = await request(master.route);
+    if (response.body.state === 'error') break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(response.body.state, 'error');
+  assert.equal(response.body.error.code, 'ATLAS_DIR_CONFLICT');
+  assert.ok(response.body.atlas.resources.some((item) => item.name === 'get /health'));
+  assert.equal(await fs.readFile(path.join(dir, 'atlas', 'atlas.json'), 'utf8'), saved);
+  const unsecured = await create('worker', false);
+  const rejected = await request(unsecured.route);
+  assert.equal(rejected.statusCode, 503);
+  assert.equal(rejected.body.code, 'ADMIN_AUTH_REQUIRED');
+});

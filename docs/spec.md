@@ -1,7 +1,8 @@
 # ТЗ: @redkern/node-red-flow-atlas
 
-Статус: чернетка (2026-12-08, Yehor Roshcha). Формат як у ТЗ інших палітр redkern: кожна вимога має спосіб перевірки,
-`npm run verify:requirements` звіряє посилання на `ATL-*` у коді, тестах і README.
+Статус: специфікація релізу 1.0.0 (2026-12-08, Yehor Roshcha). Формат як у ТЗ інших палітр redkern: кожна вимога має спосіб перевірки,
+`npm run verify:requirements` звіряє прямі посилання на `ATL-*` поза специфікацією та попереджає про відсутні.
+Наявність посилання сама по собі не підтверджує реалізацію або проходження вимоги.
 
 ## 1. Мета
 
@@ -76,6 +77,7 @@ Env має пріоритет над settings.js (конвенція kit), по�
 Типи ресурсів (`kind`): `kafka-topic`, `kafka-group`, `schema-subject`, `redis-key`, `redis-stream`, `redis-group`,
 `redis-channel`, `snowflake-table`, `mongo-collection`, `http-route`, `http-host`, `env`, `context-global`, `context-flow`, `link`,
 `schedule`, `job-queue`, `journey`, `metric`, `flag`, `lib`.
+Вбудовані contrib-описи також використовують `sql-table` і `mail-server`.
 
 - ATL-MOD-1. Якщо значення ресурсу задане з `msg`, `flow`, `global` або обчислюється в коді, ресурс позначається
   `dynamic: true` з виразом у `expr`, а `name` дорівнює `*`. *Перевірка:* unit.
@@ -328,7 +330,14 @@ Env має пріоритет над settings.js (конвенція kit), по�
 
 ## 16. Відступи (KIT-NR-17)
 
-Поки немає.
+- Admin-роут реалізовано як `GET /redkern/atlas/status`: kit 1.5.x вимагає непорожній статичний suffix.
+  Право `redkern.atlas.read` та fail-closed поведінку kit збережено; безпечний alias кореневого роуту kit не надає.
+- `node-red-dev validate` попереджає про відсутність node types у plugin-only пакеті та keyword `node-red`
+  у prerelease. Валідацію Node-RED 4.1/5.x і production dependencies проходить.
+- Запис двох файлів має staging і rollback при помилках, але не є транзакцією файлової системи при аварійній
+  зупинці процесу чи для одночасного читача. Sidebar позначає Complete лише після завершення запису обох файлів.
+- Рантайм ізолює повний прохід у worker thread замість лише `setImmediate`: це захищає event loop також від
+  сторонніх синхронних describers. Прохід має timeout 30 с; bench вимірює також запуск worker і запис файлів.
 
 ## 17. Відкриті питання
 

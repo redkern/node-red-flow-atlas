@@ -26,5 +26,7 @@ jobs:
       - run: npm ci
       - name: Select Node-RED version
         run: npm install --no-save --package-lock=false node-red@${{ matrix.node-red }}
+      - run: npx playwright install --with-deps chromium
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm run check:node-red
       - run: npm run check

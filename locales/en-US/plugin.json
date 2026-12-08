@@ -1,0 +1,20 @@
+{
+  "atlas": {
+    "title": "Atlas",
+    "search": "Search name or kind",
+    "currentTab": "Current tab only",
+    "sharedTabs": "Shared with tabs",
+    "deployedOnly": "The map reflects deployed flows, not unsaved changes.",
+    "empty": "No matching resources.",
+    "openNode": "Open node",
+    "unavailable": "Atlas is unavailable or access was denied.",
+    "state": {
+      "idle": "Waiting for analysis",
+      "analyzing": "Analyzing",
+      "complete": "Complete",
+      "error": "Analysis failed",
+      "worker": "Worker: analysis disabled",
+      "disabled": "Atlas disabled"
+    }
+  }
+}

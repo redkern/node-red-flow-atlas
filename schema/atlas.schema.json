@@ -4,15 +4,110 @@
   "type": "object",
   "required": ["schemaVersion", "instance", "flows", "subflows", "resources", "edges", "undescribed", "warnings"],
   "properties": {
-    "schemaVersion": { "type": "integer", "const": 1 },
+    "schemaVersion": { "const": 1 },
     "instance": { "type": "string" },
-    "flows": { "type": "array" },
-    "subflows": { "type": "array" },
-    "resources": { "type": "array" },
-    "edges": { "type": "array" },
-    "undescribed": { "type": "array" },
-    "warnings": { "type": "array" },
-    "coverage": { "type": "object" }
+    "flows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": { "id": { "type": "string", "minLength": 1 }, "name": { "type": "string" } },
+        "additionalProperties": false
+      }
+    },
+    "subflows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "instances"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "tab"],
+              "properties": { "id": { "type": "string", "minLength": 1 }, "tab": { "type": "string" } },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "name"],
+        "properties": {
+          "kind": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "connection": { "type": "string", "minLength": 1 },
+          "dynamic": { "type": "boolean" },
+          "expr": { "type": "string" }
+        },
+        "allOf": [{ "if": { "properties": { "dynamic": { "const": true } }, "required": ["dynamic"] }, "then": { "properties": { "name": { "const": "*" } } } }],
+        "additionalProperties": false
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["edge", "resource", "node", "tab", "source"],
+        "properties": {
+          "edge": { "type": "string", "minLength": 1 },
+          "resource": { "type": "string", "minLength": 1 },
+          "node": { "type": "string", "minLength": 1 },
+          "tab": { "type": "string" },
+          "subflow": { "type": "string", "minLength": 1 },
+          "source": { "enum": ["palette", "project", "builtin", "inferred"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "undescribed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "count", "tabs"],
+        "properties": {
+          "type": { "type": "string", "minLength": 1 },
+          "count": { "type": "integer", "minimum": 1 },
+          "tabs": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+        },
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string", "minLength": 1 } } }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["total", "described", "inferred", "exact"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "described": { "type": "integer", "minimum": 0 },
+        "inferred": { "type": "integer", "minimum": 0 },
+        "exact": { "type": "integer", "minimum": 0 },
+        "bySource": {
+          "type": "object",
+          "required": ["palette", "project", "builtin", "inferred", "undescribed"],
+          "properties": {
+            "palette": { "type": "integer", "minimum": 0 },
+            "project": { "type": "integer", "minimum": 0 },
+            "builtin": { "type": "integer", "minimum": 0 },
+            "inferred": { "type": "integer", "minimum": 0 },
+            "undescribed": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }

@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      actions: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -28,6 +29,7 @@ jobs:
       - name: Install npm with provenance support
         run: npm install --global npm@11.15.0
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - name: Verify release identity
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -40,11 +42,20 @@ jobs:
           if (`v${pkg.version}` !== process.env.RELEASE_TAG) fail(`tag ${process.env.RELEASE_TAG} does not match package version ${pkg.version}`);
           if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) fail('package-lock.json version differs');
           if (pkg.repository?.url !== `git+https://github.com/${process.env.RELEASE_REPOSITORY}.git`) fail('repository.url does not match release repository');
-          if (!pkg.version.includes('-')) fail('this workflow is only for prereleases');
-          if (pkg.publishConfig?.tag !== 'alpha') fail('prerelease dist-tag must be alpha');
+          const tag = pkg.version.includes('-') ? 'alpha' : 'latest';
+          if (pkg.publishConfig?.tag !== tag) fail('publication dist-tag does not match the version');
+          require('node:fs').appendFileSync(process.env.GITHUB_ENV, `NPM_DIST_TAG=${tag}\n`);
           NODE
+      - name: Require passing main CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --commit "$GITHUB_SHA" \
+            --json status,conclusion --limit 10 > "$RUNNER_TEMP/atlas-ci.json"
+          node -e "const runs = require(process.env.RUNNER_TEMP + '/atlas-ci.json'); if (!runs.some(r => r.status === 'completed' && r.conclusion === 'success')) { console.error('This commit has no passing main CI run'); process.exit(1); }"
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run check:release
+      - run: npm run check:node-red
       - run: npm run check
       - run: npm pack
       - name: Smoke-install the packed artifact
@@ -54,16 +65,18 @@ jobs:
           npm init -y >/dev/null
           npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/redkern-node-red-flow-atlas-*.tgz
           node -e "if (typeof require('@redkern/node-red-flow-atlas') !== 'function') process.exit(1); require('@redkern/node-red-flow-atlas/sql')"
-      - name: Publish prerelease to npm
+      - name: Publish verified artifact to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
         run: |
           PACKAGE="@redkern/node-red-flow-atlas"
           VERSION="${GITHUB_REF_NAME#v}"
           if npm view "$PACKAGE@$VERSION" version --json >/dev/null 2>&1; then
-            echo "$PACKAGE@$VERSION is already published; skipping duplicate publish"
+            npm view "$PACKAGE@$VERSION" dist.integrity > "$RUNNER_TEMP/atlas-integrity.txt"
+            node -e "const fs=require('node:fs'), crypto=require('node:crypto'); const version=process.env.GITHUB_REF_NAME.slice(1); const expected='sha512-'+crypto.createHash('sha512').update(fs.readFileSync('redkern-node-red-flow-atlas-'+version+'.tgz')).digest('base64'); if (fs.readFileSync(process.env.RUNNER_TEMP+'/atlas-integrity.txt','utf8').trim() !== expected) { console.error('Published version differs from this artifact'); process.exit(1); }"
+            echo "$PACKAGE@$VERSION is already published with matching integrity"
           else
-            npm publish --access public --provenance --tag alpha
+            npm publish "redkern-node-red-flow-atlas-${VERSION}.tgz" --access public --provenance --tag "$NPM_DIST_TAG"
           fi
       - name: Verify npm publication
         env:
@@ -73,23 +86,25 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           for attempt in $(seq 1 36); do
             if npm view "$PACKAGE@$VERSION" version --json 2>/dev/null; then
-              npm dist-tag add "$PACKAGE@$VERSION" alpha
+              npm dist-tag add "$PACKAGE@$VERSION" "$NPM_DIST_TAG"
               exit 0
             fi
             sleep 10
           done
           echo "npm registry did not expose $PACKAGE@$VERSION within six minutes" >&2
           exit 1
-      - name: Create GitHub prerelease
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           awk -v heading="## $VERSION - " 'index($0, heading) == 1 { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           test -s "$RUNNER_TEMP/release-notes.md"
+          FLAGS=()
+          if [[ "$VERSION" == *-* ]]; then FLAGS=(--prerelease); fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" redkern-node-red-flow-atlas-*.tgz --clobber
           else
             gh release create "$GITHUB_REF_NAME" redkern-node-red-flow-atlas-*.tgz \
-              --prerelease --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+              "${FLAGS[@]}" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

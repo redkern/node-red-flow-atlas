@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["describers"],
+  "properties": {
+    "describers": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/describer" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "describer": {
+      "type": "object",
+      "required": ["resources"],
+      "properties": {
+        "_evidence": {},
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "nameFrom"],
+            "properties": {
+              "kind": { "type": "string", "minLength": 1 },
+              "nameFrom": { "type": "string", "minLength": 1 },
+              "sql": { "const": true },
+              "edge": { "type": "string", "minLength": 1 },
+              "edgeFrom": {
+                "type": "object",
+                "required": ["field", "map", "default"],
+                "properties": {
+                  "field": { "type": "string", "minLength": 1 },
+                  "map": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+                  "default": { "type": "string", "minLength": 1 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "oneOf": [
+              { "required": ["edge"], "not": { "required": ["edgeFrom"] } },
+              { "required": ["edgeFrom"], "not": { "required": ["edge"] } }
+            ],
+            "additionalProperties": false
+          }
+        },
+        "connectionFrom": {
+          "type": "object",
+          "required": ["configNode", "field", "keep"],
+          "properties": {
+            "configNode": { "type": "string", "minLength": 1 },
+            "field": { "type": "string", "minLength": 1 },
+            "keep": { "const": "host" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

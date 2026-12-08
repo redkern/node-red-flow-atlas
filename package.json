@@ -1,6 +1,6 @@
 {
   "name": "@redkern/node-red-flow-atlas",
-  "version": "0.1.0-alpha.1",
+  "version": "1.0.0",
   "description": "Dependency atlas for Node-RED flows",
   "license": "Apache-2.0",
   "repository": {
@@ -16,12 +16,13 @@
     "flow",
     "dependency",
     "atlas",
-    "documentation"
+    "documentation",
+    "node-red"
   ],
   "publishConfig": {
     "access": "public",
     "provenance": true,
-    "tag": "alpha"
+    "tag": "latest"
   },
   "redkern": {
     "reqPrefix": "ATL"
@@ -47,10 +48,13 @@
   },
   "files": [
     "plugin.js",
+    "plugin.html",
     "bin/",
     "lib/",
     "bench/",
-    "schema/",
+    "schema/atlas.schema.json",
+    "schema/config.schema.json",
+    "locales/",
     "examples/",
     "README.md",
     "CHANGELOG.md",
@@ -64,15 +68,19 @@
     "verify:requirements": "node scripts/check-req-ids.js",
     "check:pack": "node scripts/check-pack.js",
     "check:release": "node scripts/check-release.js",
+    "check:node-red": "node-red-dev validate",
+    "prepublishOnly": "npm run check:release && npm run check:pack",
     "check": "npm run verify:requirements && npm test && npm run test:integration && npm run bench && npm run check:pack"
   },
   "dependencies": {
-    "@redkern/node-red-kit": "^1.5.0",
-    "acorn": "^8.15.0"
+    "@redkern/node-red-kit": "^1.5.1",
+    "acorn": "^8.15.0",
+    "ajv": "^8.17.1"
   },
   "devDependencies": {
-    "ajv": "^8.17.1",
     "node-red": "^5.0.9",
-    "node-red-node-test-helper": "0.3.6"
+    "node-red-node-test-helper": "0.3.6",
+    "playwright": "1.63.0",
+    "node-red-dev": "0.1.6"
   }
 }

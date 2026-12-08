@@ -18,13 +18,15 @@ function walk(dir) {
 walk(root);
 const referenced = new Map();
 for (const file of sources) {
+  if (file === path.join(root, 'docs', 'spec.md')) continue;
   for (const id of fs.readFileSync(file, 'utf8').match(/\bATL-[A-Z]+-\d+\b/g) || []) {
     if (!referenced.has(id)) referenced.set(id, new Set());
     referenced.get(id).add(path.relative(root, file));
   }
 }
-for (const id of ids) if (!referenced.has(id)) console.error(`requirement not referenced: ${id}`);
+const unreferenced = [...ids].filter((id) => !referenced.has(id));
 const unknown = [...referenced.keys()].filter((id) => !ids.has(id));
 for (const id of unknown) console.error(`unknown requirement ID: ${id}`);
-if ([...ids].some((id) => !referenced.has(id)) || unknown.length) process.exit(1);
-console.log(`requirements check: ${ids.size} IDs, all referenced`);
+if (unreferenced.length) console.warn(`requirements without direct references (${unreferenced.length}): ${unreferenced.join(', ')}`);
+if (unknown.length) process.exit(1);
+console.log(`requirements check: ${ids.size - unreferenced.length}/${ids.size} IDs directly referenced outside spec; references do not prove implementation`);

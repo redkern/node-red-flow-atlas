@@ -1,0 +1,105 @@
+<script type="text/javascript">
+(function () {
+  'use strict';
+  var plugin = 'redkern-flow-atlas';
+  var namespace = '@redkern/node-red-flow-atlas/' + plugin + ':atlas.';
+  function t(key) { return RED._(namespace + key); }
+  function resourceKey(resource) {
+    return JSON.stringify({ connection: resource.connection || null, kind: resource.kind, name: resource.name });
+  }
+  function text(tag, value) { return $('<' + tag + '>').text(value == null ? '' : String(value)); }
+  RED.plugins.registerPlugin(plugin, {
+    onadd: function () {
+      var content = $('<div id="redkern-atlas-panel">').css({ padding: '12px', overflow: 'auto', height: '100%' });
+      var status = $('<p role="status">').appendTo(content);
+      var dirty = $('<p role="status">').text(t('deployedOnly')).appendTo(content);
+      var search = $('<input type="search" class="red-ui-input">').attr({ placeholder: t('search'), 'aria-label': t('search') }).css({ width: '100%' }).appendTo(content);
+      var label = $('<label>').css({ display: 'block', margin: '10px 0' }).appendTo(content);
+      var currentTab = $('<input type="checkbox">').appendTo(label);
+      label.append(document.createTextNode(' ' + t('currentTab')));
+      var list = $('<div>').appendTo(content);
+      var last = null;
+      var sequence = 0;
+      function render() {
+        dirty.toggle(Boolean(RED.nodes.dirty()));
+        list.empty();
+        if (!last || !last.atlas) return;
+        var atlas = last.atlas;
+        var query = search.val().toLowerCase().trim();
+        var tab = RED.workspaces.active();
+        var flows = new Map(atlas.flows.map(function (flow) { return [flow.id, flow.name]; }));
+        var subflows = new Map(atlas.subflows.map(function (flow) { return [flow.id, flow]; }));
+        var edgesByResource = new Map();
+        atlas.edges.forEach(function (edge) {
+          if (!edgesByResource.has(edge.resource)) edgesByResource.set(edge.resource, []);
+          edgesByResource.get(edge.resource).push(edge);
+        });
+        function tabs(edge) {
+          if (!edge.subflow) return edge.tab ? [edge.tab] : [];
+          var subflow = subflows.get(edge.subflow);
+          return subflow ? subflow.instances.map(function (instance) { return instance.tab; }) : [];
+        }
+        var groups = new Map();
+        atlas.resources.forEach(function (resource) {
+          var name = resource.kind + ': ' + resource.name;
+          if (query && name.toLowerCase().indexOf(query) === -1) return;
+          var edges = edgesByResource.get(resourceKey(resource)) || [];
+          if (currentTab.prop('checked') && !edges.some(function (edge) { return tabs(edge).indexOf(tab) !== -1; })) return;
+          var group = groups.get(resource.kind);
+          if (!group) {
+            group = $('<section>').appendTo(list);
+            text('h3', resource.kind).appendTo(group);
+            groups.set(resource.kind, group);
+          }
+          var item = $('<section>').css({ borderBottom: '1px solid var(--red-ui-secondary-border-color, #ccc)', padding: '8px 0' }).appendTo(group);
+          text('strong', name).appendTo(item);
+          if (resource.connection) text('div', resource.connection).appendTo(item);
+          var shared = [...new Set(edges.reduce(function (ids, edge) { return ids.concat(tabs(edge)); }, []))]
+            .filter(function (id) { return id !== tab; });
+          if (currentTab.prop('checked') && shared.length) {
+            text('p', t('sharedTabs') + ': ' + shared.map(function (id) { return flows.get(id) || id; }).join(', ')).appendTo(item);
+          }
+          var directions = new Map();
+          edges.forEach(function (edge) {
+            var ul = directions.get(edge.edge);
+            if (!ul) {
+              text('h4', edge.edge).appendTo(item);
+              ul = $('<ul>').appendTo(item);
+              directions.set(edge.edge, ul);
+            }
+            var tabNames = tabs(edge).map(function (id) { return flows.get(id) || id; });
+            var li = $('<li>').appendTo(ul);
+            var button = $('<button type="button" class="red-ui-button red-ui-button-small">')
+              .text(edge.edge + ' · ' + (tabNames.join(', ') || edge.subflow || '-') + ' · ' + edge.node)
+              .on('click', function () { RED.view.reveal(edge.node); }).appendTo(li);
+            button.attr('title', t('openNode'));
+          });
+        });
+        if (!list.children().length) text('p', t('empty')).appendTo(list);
+      }
+      function load() {
+        var current = ++sequence;
+        $.getJSON('redkern/atlas/status').done(function (result) {
+          if (current !== sequence) return;
+          last = result;
+          status.text(t('state.' + result.state) + (result.error ? ' (' + result.error.code + ')' : ''));
+          render();
+        }).fail(function (xhr) {
+          if (current !== sequence) return;
+          last = null;
+          status.text(xhr.status === 409 ? t('state.worker') : t('unavailable'));
+          render();
+        });
+      }
+      search.on('input', render);
+      currentTab.on('change', render);
+      RED.sidebar.addTab({ id: plugin, label: t('title'), name: t('title'), iconClass: 'fa fa-map', content: content, onchange: load });
+      RED.events.on('workspace:change', render);
+      RED.events.on('nodes:change', render);
+      RED.events.on('deploy', load);
+      load();
+      setInterval(load, 5000);
+    }
+  });
+}());
+</script>
