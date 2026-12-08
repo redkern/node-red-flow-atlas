@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Redkern Flow Atlas",
+  "type": "object",
+  "required": ["schemaVersion", "instance", "flows", "subflows", "resources", "edges", "undescribed", "warnings"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "instance": { "type": "string" },
+    "flows": { "type": "array" },
+    "subflows": { "type": "array" },
+    "resources": { "type": "array" },
+    "edges": { "type": "array" },
+    "undescribed": { "type": "array" },
+    "warnings": { "type": "array" },
+    "coverage": { "type": "object" }
+  },
+  "additionalProperties": false
+}
