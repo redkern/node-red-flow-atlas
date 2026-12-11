@@ -111,7 +111,8 @@ Redis Cluster option discovery and database-level Mongo operations are not descr
 The Atlas sidebar searches deployed resources and can filter to the current tab. The authenticated kit route
 `GET /redkern/atlas/status` requires `redkern.atlas.read`; without `adminAuth` it fails closed. Worker instances
 return `ATLAS_NOT_MASTER`. The route includes the last completed atlas while a new pass runs or after a failure.
-Resources are grouped by kind and edge, with shared tabs listed in current-tab mode.
+The sidebar summarizes the deployed instance, resources and exact coverage. Resources are grouped by kind and edge,
+with their source and reveal action shown for each node; shared tabs are listed in current-tab mode.
 Integration tests exercise this sidebar in headless Chromium against a real Node-RED instance.
 Before running integration tests on a fresh machine, install Chromium with `npx playwright install chromium`.
 CI installs the browser and its system dependencies.

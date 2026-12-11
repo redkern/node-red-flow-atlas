@@ -1,3 +1,33 @@
+<style>
+  #redkern-atlas-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; color: var(--red-ui-primary-text-color, #333); background: var(--red-ui-secondary-background, #fff); font-size: 12px; }
+  #redkern-atlas-panel * { box-sizing: border-box; }
+  #redkern-atlas-panel .atlas-header { padding: 12px 12px 8px; border-top: 2px solid #78ad84; border-bottom: 1px solid var(--red-ui-secondary-border-color, #ddd); }
+  #redkern-atlas-panel .atlas-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  #redkern-atlas-panel .atlas-title { font-weight: 600; overflow-wrap: anywhere; }
+  #redkern-atlas-panel .atlas-status { margin: 0; padding: 2px 6px; border-radius: 3px; background: var(--red-ui-secondary-background-selected, #efefef); font-size: 11px; }
+  #redkern-atlas-panel .atlas-status[data-state="complete"] { color: #155e2b; background: #e2f2e5; }
+  #redkern-atlas-panel .atlas-summary { margin: 6px 0 0; color: var(--red-ui-secondary-text-color, #666); line-height: 1.4; }
+  #redkern-atlas-panel .atlas-dirty { margin: 8px 0 0; line-height: 1.4; }
+  #redkern-atlas-panel .atlas-controls { padding: 10px 12px; border-bottom: 1px solid var(--red-ui-secondary-border-color, #ddd); }
+  #redkern-atlas-panel .atlas-search { width: 100%; }
+  #redkern-atlas-panel .atlas-filter { display: block; margin: 9px 0 0; }
+  #redkern-atlas-panel .atlas-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+  #redkern-atlas-panel .atlas-group-title { margin: 14px 0 6px; font-size: 12px; font-weight: 600; }
+  #redkern-atlas-panel .atlas-resource { margin-bottom: 10px; border: 1px solid var(--red-ui-secondary-border-color, #ddd); border-radius: 3px; overflow: hidden; }
+  #redkern-atlas-panel .atlas-resource-header { padding: 8px; background: var(--red-ui-secondary-background-selected, #f3f6f3); overflow-wrap: anywhere; }
+  #redkern-atlas-panel .atlas-kind, #redkern-atlas-panel .atlas-source { display: inline-block; padding: 2px 5px; border-radius: 3px; background: var(--red-ui-secondary-background-inactive, #eee); font-size: 10px; }
+  #redkern-atlas-panel .atlas-kind { margin-right: 6px; }
+  #redkern-atlas-panel .atlas-connection, #redkern-atlas-panel .atlas-shared { margin: 5px 0 0; color: var(--red-ui-secondary-text-color, #666); overflow-wrap: anywhere; }
+  #redkern-atlas-panel .atlas-direction { margin: 0; padding: 7px 8px 2px; font-size: 11px; font-weight: 600; }
+  #redkern-atlas-panel .atlas-edges { list-style: none; margin: 0; padding: 0; }
+  #redkern-atlas-panel .atlas-edge { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--red-ui-secondary-border-color, #eee); }
+  #redkern-atlas-panel .atlas-edge:last-child { border-bottom: 0; }
+  #redkern-atlas-panel .atlas-edge-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #redkern-atlas-panel .atlas-edge-node { display: block; color: var(--red-ui-secondary-text-color, #666); font-size: 10px; }
+  #redkern-atlas-panel .atlas-source { flex: none; }
+  #redkern-atlas-panel .atlas-reveal { flex: none; }
+  #redkern-atlas-panel .atlas-empty { margin: 14px 0; color: var(--red-ui-secondary-text-color, #666); }
+</style>
 <script type="text/javascript">
 (function () {
   'use strict';
@@ -10,21 +40,33 @@
   function text(tag, value) { return $('<' + tag + '>').text(value == null ? '' : String(value)); }
   RED.plugins.registerPlugin(plugin, {
     onadd: function () {
-      var content = $('<div id="redkern-atlas-panel">').css({ padding: '12px', overflow: 'auto', height: '100%' });
-      var status = $('<p role="status">').appendTo(content);
-      var dirty = $('<p role="status">').text(t('deployedOnly')).appendTo(content);
-      var search = $('<input type="search" class="red-ui-input">').attr({ placeholder: t('search'), 'aria-label': t('search') }).css({ width: '100%' }).appendTo(content);
-      var label = $('<label>').css({ display: 'block', margin: '10px 0' }).appendTo(content);
+      var content = $('<div id="redkern-atlas-panel">');
+      var header = $('<div class="atlas-header">').appendTo(content);
+      var heading = $('<div class="atlas-heading">').appendTo(header);
+      var title = $('<span class="atlas-title">').text(t('title')).appendTo(heading);
+      var status = $('<p role="status" class="atlas-status">').appendTo(heading);
+      var summary = $('<p class="atlas-summary">').appendTo(header);
+      var dirty = $('<p role="status" class="atlas-dirty">').text(t('deployedOnly')).appendTo(header);
+      var controls = $('<div class="atlas-controls">').appendTo(content);
+      var search = $('<input type="search" class="red-ui-input atlas-search">').attr({ placeholder: t('search'), 'aria-label': t('search') }).appendTo(controls);
+      var label = $('<label class="atlas-filter">').appendTo(controls);
       var currentTab = $('<input type="checkbox">').appendTo(label);
       label.append(document.createTextNode(' ' + t('currentTab')));
-      var list = $('<div>').appendTo(content);
+      var list = $('<div class="atlas-list">').appendTo(content);
       var last = null;
       var sequence = 0;
       function render() {
         dirty.toggle(Boolean(RED.nodes.dirty()));
         list.empty();
+        title.text(last && last.atlas ? last.atlas.instance + ' · ' + t('deployedState') : t('title'));
+        summary.empty();
         if (!last || !last.atlas) return;
         var atlas = last.atlas;
+        var details = [atlas.flows.length + ' ' + t('tabs'), atlas.resources.length + ' ' + t('resources')];
+        if (atlas.coverage && atlas.coverage.total) {
+          details.push(t('coverage') + ' ' + Math.round(100 * atlas.coverage.exact / atlas.coverage.total) + '% ' + t('exact'));
+        }
+        summary.text(details.join(' · '));
         var query = search.val().toLowerCase().trim();
         var tab = RED.workspaces.active();
         var flows = new Map(atlas.flows.map(function (flow) { return [flow.id, flow.name]; }));
@@ -48,46 +90,53 @@
           var group = groups.get(resource.kind);
           if (!group) {
             group = $('<section>').appendTo(list);
-            text('h3', resource.kind).appendTo(group);
+            text('h3', resource.kind).addClass('atlas-group-title').appendTo(group);
             groups.set(resource.kind, group);
           }
-          var item = $('<section>').css({ borderBottom: '1px solid var(--red-ui-secondary-border-color, #ccc)', padding: '8px 0' }).appendTo(group);
-          text('strong', name).appendTo(item);
-          if (resource.connection) text('div', resource.connection).appendTo(item);
+          var item = $('<section class="atlas-resource">').appendTo(group);
+          var itemHeader = $('<div class="atlas-resource-header">').appendTo(item);
+          text('span', resource.kind).addClass('atlas-kind').appendTo(itemHeader);
+          text('strong', resource.name).appendTo(itemHeader);
+          if (resource.connection) text('div', resource.connection).addClass('atlas-connection').appendTo(itemHeader);
           var shared = [...new Set(edges.reduce(function (ids, edge) { return ids.concat(tabs(edge)); }, []))]
             .filter(function (id) { return id !== tab; });
           if (currentTab.prop('checked') && shared.length) {
-            text('p', t('sharedTabs') + ': ' + shared.map(function (id) { return flows.get(id) || id; }).join(', ')).appendTo(item);
+            text('p', t('sharedTabs') + ': ' + shared.map(function (id) { return flows.get(id) || id; }).join(', ')).addClass('atlas-shared').appendTo(itemHeader);
           }
           var directions = new Map();
           edges.forEach(function (edge) {
             var ul = directions.get(edge.edge);
             if (!ul) {
-              text('h4', edge.edge).appendTo(item);
-              ul = $('<ul>').appendTo(item);
+              text('h4', edge.edge).addClass('atlas-direction').appendTo(item);
+              ul = $('<ul class="atlas-edges">').appendTo(item);
               directions.set(edge.edge, ul);
             }
             var tabNames = tabs(edge).map(function (id) { return flows.get(id) || id; });
-            var li = $('<li>').appendTo(ul);
-            var button = $('<button type="button" class="red-ui-button red-ui-button-small">')
-              .text(edge.edge + ' · ' + (tabNames.join(', ') || edge.subflow || '-') + ' · ' + edge.node)
+            var li = $('<li class="atlas-edge">').appendTo(ul);
+            var edgeName = tabNames.join(', ') || edge.subflow || '-';
+            var edgeLabel = $('<span class="atlas-edge-label">').text(edgeName).appendTo(li);
+            text('span', edge.node).addClass('atlas-edge-node').appendTo(edgeLabel);
+            text('span', edge.source).addClass('atlas-source').appendTo(li);
+            var button = $('<button type="button" class="red-ui-button red-ui-button-small atlas-reveal">')
+              .text(t('reveal'))
+              .attr('aria-label', edge.edge + ' · ' + edgeName + ' · ' + edge.node)
               .on('click', function () { RED.view.reveal(edge.node); }).appendTo(li);
             button.attr('title', t('openNode'));
           });
         });
-        if (!list.children().length) text('p', t('empty')).appendTo(list);
+        if (!list.children().length) text('p', t('empty')).addClass('atlas-empty').appendTo(list);
       }
       function load() {
         var current = ++sequence;
         $.getJSON('redkern/atlas/status').done(function (result) {
           if (current !== sequence) return;
           last = result;
-          status.text(t('state.' + result.state) + (result.error ? ' (' + result.error.code + ')' : ''));
+          status.attr('data-state', result.state).text(t('state.' + result.state) + (result.error ? ' (' + result.error.code + ')' : ''));
           render();
         }).fail(function (xhr) {
           if (current !== sequence) return;
           last = null;
-          status.text(xhr.status === 409 ? t('state.worker') : t('unavailable'));
+          status.attr('data-state', 'error').text(xhr.status === 409 ? t('state.worker') : t('unavailable'));
           render();
         });
       }

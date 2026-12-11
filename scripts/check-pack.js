@@ -27,9 +27,10 @@ if (!(fs.statSync(path.join(root, 'bin', 'redkern-atlas.js')).mode & 0o111)) pro
 if (!new RegExp(`^## ${pkg.version.replace(/\./g, '\\.')} - \\d{4}-\\d{2}-\\d{2}$`, 'm').test(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'))) {
   problems.push('CHANGELOG.md has no dated entry for this package version');
 }
-for (const required of ['plugin.js', 'plugin.html', 'locales/en-US/plugin.json', 'locales/uk/plugin.json', 'package.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'bin/redkern-atlas.js', 'lib/analyze.js', 'lib/builtin.js', 'lib/contrib.js', 'lib/core.js', 'lib/describers.js', 'lib/output.js', 'lib/platform.js', 'lib/suggest.js', 'schema/atlas.schema.json', 'schema/config.schema.json', 'bench/atlas.js']) {
+for (const required of ['plugin.js', 'plugin.html', 'locales/en-US/plugin.json', 'package.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'bin/redkern-atlas.js', 'lib/analyze.js', 'lib/builtin.js', 'lib/contrib.js', 'lib/core.js', 'lib/describers.js', 'lib/output.js', 'lib/platform.js', 'lib/suggest.js', 'schema/atlas.schema.json', 'schema/config.schema.json', 'bench/atlas.js']) {
   if (!files.includes(required)) problems.push(`missing ${required}`);
 }
+if (files.some((file) => file.startsWith('locales/uk/'))) problems.push('Ukrainian locale must not be included');
 if (!fs.existsSync(path.join(root, 'CHANGELOG.md'))) problems.push('missing CHANGELOG.md');
 if (!files.includes('lib/worker.js')) problems.push('missing runtime worker');
 if (problems.length) {

@@ -1,6 +1,12 @@
 {
   "atlas": {
     "title": "Atlas",
+    "deployedState": "deployed state",
+    "tabs": "tabs",
+    "resources": "resources",
+    "coverage": "coverage",
+    "exact": "exact",
+    "reveal": "Reveal",
     "search": "Search name or kind",
     "currentTab": "Current tab only",
     "sharedTabs": "Shared with tabs",

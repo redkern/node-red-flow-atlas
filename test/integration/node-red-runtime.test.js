@@ -95,9 +95,9 @@ test('ATL-RT-2: Node-RED discovers the installed plugin and atlases deployed flo
   const editorPlugins = await fetch(`http://127.0.0.1:${port}/plugins`, { headers });
   assert.equal(editorPlugins.status, 200);
   assert.match(await editorPlugins.text(), /redkern-flow-atlas/);
-  const messages = await fetch(`http://127.0.0.1:${port}/plugins/messages?lng=uk`, { headers });
+  const messages = await fetch(`http://127.0.0.1:${port}/plugins/messages?lng=en-US`, { headers });
   assert.equal(messages.status, 200);
-  assert.match(await messages.text(), /Атлас/);
+  assert.match(await messages.text(), /Atlas/);
   const status = await fetch(`http://127.0.0.1:${port}/redkern/atlas/status`);
   assert.equal(status.status, 401);
   const authorized = await fetch(`http://127.0.0.1:${port}/redkern/atlas/status`, { headers });
@@ -116,11 +116,15 @@ test('ATL-RT-2: Node-RED discovers the installed plugin and atlases deployed flo
   const panel = page.locator('#redkern-atlas-panel');
   await expect(panel).toBeVisible();
   await expect(panel.locator('p[role="status"]').first()).toHaveText('Complete');
+  await expect(panel.locator('.atlas-title')).toHaveText('integration · deployed state');
+  await expect(panel.locator('.atlas-summary')).toContainText('2 tabs');
+  await expect(panel.locator('.atlas-summary')).toContainText('coverage');
   const search = panel.getByRole('searchbox');
   await search.fill('context-global');
   await expect(panel.getByRole('heading', { name: 'context-global', exact: true })).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'reads', exact: true })).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'writes', exact: true })).toBeVisible();
+  await expect(panel.locator('.atlas-resource').filter({ hasText: 'shared' }).locator('.atlas-source').first()).toHaveText('builtin');
   await page.evaluate(() => RED.workspaces.show('tab1'));
   await panel.getByRole('checkbox').check();
   await expect(panel.getByText('Shared with tabs: Consumer', { exact: true })).toBeVisible();

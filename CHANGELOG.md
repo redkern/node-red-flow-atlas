@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 - 2026-12-11
+
+- Refresh the Atlas sidebar with resource cards, deployment status, coverage and node source labels.
+- Remove Ukrainian interface translations; the English catalog remains available.
+
 ## 1.0.0 - 2026-12-08
 
 - Add CLI resource and edge diff and cross-instance platform atlas merge.
